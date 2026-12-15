@@ -1,212 +1,267 @@
 const EMISSION_FACTORS = {
-  car: 0.192,         // Car.java[cite: 4]
-  bike: 0.103,        // Bike.java[cite: 13]
-  bus: 0.089,         // Bus.java[cite: 3]
-  electricity: 0.716, // Electricity.java[cite: 7]
-  food: {
-    vegetarian: 2.0,  // Food.java[cite: 9]
-    mixed: 3.5,       // Food.java[cite: 9]
-    "high meat": 5.0  // Food.java[cite: 9]
-  },
-  lifestyle: {
-    low: 0.5,         // Lifestyle.java[cite: 11]
-    medium: 1.0,      // Lifestyle.java[cite: 11]
-    high: 2.0         // Lifestyle.java[cite: 11]
-  }
+    car: 0.192,
+    bike: 0.103,
+    bus: 0.089,
+    electricity: 0.716,
+    food: {
+        vegetarian: 2.0,
+        mixed: 3.5,
+        "high meat": 5.0
+    },
+    lifestyle: {
+        low: 0.5,
+        medium: 1.0,
+        high: 2.0
+    }
 };
 
 function normalizeDiet(value) {
-  const v = String(value || "vegetarian").toLowerCase().trim();
-  if (v.includes("high") || v.includes("meat")) return "high meat";
-  if (v.includes("mix")) return "mixed";
-  return "vegetarian";
+    const v = String(value || "vegetarian").toLowerCase().trim();
+    if (v.includes("high") || v.includes("meat")) return "high meat";
+    if (v.includes("mix")) return "mixed";
+    return "vegetarian";
 }
 
 function normalizeWaste(value) {
-  const v = String(value || "low").toLowerCase().trim();
-  if (v.includes("high")) return "high";
-  if (v.includes("med")) return "medium";
-  return "low";
+    const v = String(value || "low").toLowerCase().trim();
+    if (v.includes("high")) return "high";
+    if (v.includes("med")) return "medium";
+    return "low";
 }
 
-function buildSuggestions(breakdown) {
-  const suggestions = [];
-  if (breakdown.Car > 0) suggestions.push("Consider carpooling or public transport."); // CarbonReport.java[cite: 6]
-  if (breakdown.Electricity > 2) suggestions.push("Switch off unused electrical appliances."); // CarbonReport.java[cite: 6]
-  if (breakdown.Food > 3) suggestions.push("Consider including more plant-based meals."); // CarbonReport.java[cite: 6]
-  if (breakdown["Lifestyle and Waste"] > 1) suggestions.push("Reduce waste and practice recycling."); // CarbonReport.java[cite: 6]
-  if (breakdown.Bus > 0) suggestions.push("Prefer efficient public transportation."); // CarbonReport.java[cite: 6]
-  return suggestions;
-}
+function calculateFallback(rawInputs) {
+    const carKm = Math.max(0, parseFloat(rawInputs.car) || 0);
+    const bikeKm = Math.max(0, parseFloat(rawInputs.bike) || 0);
+    const busKm = Math.max(0, parseFloat(rawInputs.bus) || 0);
+    const kwh = Math.max(0, parseFloat(rawInputs.electricity) || 0);
 
-function buildAssessment(total) {
-  if (total < 3) return "Low"; // WebServer.java
-  if (total < 7) return "Moderate"; // WebServer.java
-  return "High"; // WebServer.java[cite: 14]
-}
+    const car = carKm * EMISSION_FACTORS.car;
+    const bike = bikeKm * EMISSION_FACTORS.bike;
+    const bus = busKm * EMISSION_FACTORS.bus;
+    const electricity = kwh * EMISSION_FACTORS.electricity;
+    const food = EMISSION_FACTORS.food[normalizeDiet(rawInputs.diet)];
+    const lifestyle = EMISSION_FACTORS.lifestyle[normalizeWaste(rawInputs.waste)];
 
-function calculateLocally(inputs) {
-  const car = Math.max(0, Number(inputs.car) || 0) * EMISSION_FACTORS.car;
-  const bike = Math.max(0, Number(inputs.bike) || 0) * EMISSION_FACTORS.bike;
-  const bus = Math.max(0, Number(inputs.bus) || 0) * EMISSION_FACTORS.bus;
-  const electricity =
-    Math.max(0, Number(inputs.electricity) || 0) * EMISSION_FACTORS.electricity;
+    const total = car + bike + bus + electricity + food + lifestyle;
 
-  const dietKey = normalizeDiet(inputs.diet);
-  const food = EMISSION_FACTORS.food[dietKey];
-
-  const wasteKey = normalizeWaste(inputs.waste);
-  const lifestyle = EMISSION_FACTORS.lifestyle[wasteKey];
-
-  const breakdown = {
-    Car: car,
-    Motorcycle: bike,
-    Bus: bus,
-    Electricity: electricity,
-    Food: food,
-    "Lifestyle and Waste": lifestyle
-  };
-
-  const total = car + bike + bus + electricity + food + lifestyle;
-
-  return {
-    total,
-    assessment: buildAssessment(total),
-    breakdown,
-    suggestions: buildSuggestions(breakdown)
-  };
-}
-
-async function tryJavaBackend(baseUrl, inputs) {
-  const endpoint = `${baseUrl.replace(/\/$/, "")}/calculate`;
-  try {
-    const params = new URLSearchParams({
-      car: String(Math.max(0, Number(inputs.car) || 0)),
-      bike: String(Math.max(0, Number(inputs.bike) || 0)),
-      bus: String(Math.max(0, Number(inputs.bus) || 0)),
-      electricity: String(Math.max(0, Number(inputs.electricity) || 0)),
-      diet: normalizeDiet(inputs.diet),
-      waste: normalizeWaste(inputs.waste)
-    });
-
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
-      body: params.toString()
-    });
-
-    const contentType = res.headers.get("content-type") || "";
-    if (!res.ok || !contentType.includes("application/json")) {
-      return null;
+    let assessment;
+    if (total < 3) {
+        assessment = "Low";
+    } else if (total < 7) {
+        assessment = "Moderate";
+    } else {
+        assessment = "High";
     }
-
-    const data = await res.json();
-    if (typeof data.total !== "number") return null;
-
-    const breakdown = {
-      Car: Number(data.car) || 0,
-      Motorcycle: Number(data.bike) || 0,
-      Bus: Number(data.bus) || 0,
-      Electricity: Number(data.electricity) || 0,
-      Food: Number(data.food) || 0,
-      "Lifestyle and Waste": Number(data.lifestyle) || 0
-    };
 
     return {
-      total: Number(data.total) || 0,
-      assessment: data.assessment || buildAssessment(Number(data.total) || 0),
-      breakdown,
-      suggestions: buildSuggestions(breakdown)
+        car,
+        bike,
+        bus,
+        electricity,
+        food,
+        lifestyle,
+        total,
+        assessment
     };
-  } catch {
-    return null;
-  }
 }
 
-function renderReport(result) {
-  const totalEl =
-    document.querySelector("#totalEmissions, #total-emission, .total-emissions");
-  if (totalEl) {
-    totalEl.textContent = Number(result.total || 0).toFixed(2);
-  }
+async function getCalculationResult(rawInputs, params) {
+    try {
+        const response = await fetch("/calculate", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: params.toString()
+        });
 
-  const assessmentEl =
-    document.querySelector("#assessment, #environmental-assessment, .assessment");
-  if (assessmentEl && result.assessment) {
-    assessmentEl.textContent = result.assessment;
-  }
+        const contentType = response.headers.get("content-type") || "";
+        const isJson = contentType.toLowerCase().includes("application/json");
 
-  const breakdownEl =
-    document.querySelector("#breakdown, #category-breakdown, .breakdown");
-  if (breakdownEl && result.breakdown) {
-    breakdownEl.innerHTML = Object.entries(result.breakdown)
-      .map(
-        ([label, kg]) =>
-          `<div><strong>${label}:</strong> ${Number(kg).toFixed(2)} kg CO₂e</div>`
-      )
-      .join("");
-  }
+        if (!isJson) {
+            // Static host (e.g., GitHub Pages) returned HTML instead of backend JSON
+            return calculateFallback(rawInputs);
+        }
 
-  const suggestionsEl =
-    document.querySelector("#suggestions, .suggestions");
-  if (suggestionsEl && Array.isArray(result.suggestions)) {
-    suggestionsEl.innerHTML = result.suggestions
-      .map((tip) => `<li>${tip}</li>`)
-      .join("");
-  }
-}
+        const result = await response.json();
 
-function readFormInputs() {
-  const numVal = (selectors) => {
-    for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      if (el && el.value !== "") return parseFloat(el.value) || 0;
+        if (!response.ok) {
+            throw new Error(result.error || "Calculation failed.");
+        }
+
+        return result;
+    } catch (err) {
+        if (err instanceof TypeError) {
+            // Network error (e.g., backend server not running)
+            return calculateFallback(rawInputs);
+        }
+        throw err;
     }
-    return 0;
-  };
-
-  const strVal = (selectors, fallback) => {
-    for (const sel of selectors) {
-      const el = document.querySelector(sel);
-      if (el && el.value) return el.value;
-    }
-    return fallback;
-  };
-
-  return {
-    car: numVal(["#car", "#carDistance", 'input[name*="car" i]']),
-    bike: numVal(["#bike", "#motorcycle", "#bikeDistance", 'input[name*="motor" i]', 'input[name*="bike" i]']),
-    bus: numVal(["#bus", "#busDistance", 'input[name*="bus" i]']),
-    electricity: numVal(["#electricity", "#electricityUnits", 'input[name*="electri" i]']),
-    diet: strVal(["#diet", "#food", 'select[name*="diet" i]', 'select[name*="food" i]'], "vegetarian"),
-    waste: strVal(["#waste", "#lifestyle", 'select[name*="waste" i]', 'select[name*="lifestyle" i]'], "low")
-  };
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  // Replace "" with your hosted Java backend URL in Step 2, e.g. "https://your-java-app.onrender.com"
-  const BACKEND_URL = "";
+const form = document.getElementById("carbonForm");
 
-  const form = document.querySelector("form");
-  const calcBtn =
-    document.querySelector("#calculateBtn, #calculate-btn, button[type='submit'], button");
+form.addEventListener("submit", async function(event) {
 
-  const handleCalculate = async (e) => {
-    if (e) e.preventDefault();
-    const inputs = readFormInputs();
-    const backendData = await tryJavaBackend(BACKEND_URL, inputs);
-    const report = backendData || calculateLocally(inputs);
-    renderReport(report);
-  };
+    event.preventDefault();
 
-  if (form) {
-    form.addEventListener("submit", handleCalculate);
-  } else if (calcBtn) {
-    calcBtn.addEventListener("click", handleCalculate);
-  }
+    const button = document.getElementById("calculateBtn");
+    const error = document.getElementById("errorMessage");
 
-  const printBtn = document.querySelector("#printBtn, #print-btn");
-  if (printBtn) {
-    printBtn.addEventListener("click", () => window.print());
-  }
+    error.textContent = "";
+
+    const rawInputs = {
+        car: document.getElementById("car").value,
+        bike: document.getElementById("bike").value,
+        bus: document.getElementById("bus").value,
+        electricity: document.getElementById("electricity").value,
+        diet: document.getElementById("diet").value,
+        waste: document.getElementById("waste").value
+    };
+
+    const data = new URLSearchParams();
+    data.append("car", rawInputs.car);
+    data.append("bike", rawInputs.bike);
+    data.append("bus", rawInputs.bus);
+    data.append("electricity", rawInputs.electricity);
+    data.append("diet", rawInputs.diet);
+    data.append("waste", rawInputs.waste);
+
+    button.disabled = true;
+    button.textContent = "Calculating...";
+
+    try {
+
+        const result = await getCalculationResult(rawInputs, data);
+
+        displayResults(result);
+
+        const resultsEl = document.getElementById("results");
+        resultsEl.classList.remove("hidden");
+        resultsEl.scrollIntoView({ behavior: "smooth" });
+
+    } catch (err) {
+
+        error.textContent = err.message;
+
+    } finally {
+
+        button.disabled = false;
+        button.textContent = "Calculate My Footprint →";
+    }
 });
+
+
+function displayResults(result) {
+
+    document.getElementById("totalEmission").textContent =
+        result.total.toFixed(2);
+
+    document.getElementById("assessment").textContent =
+        result.assessment + " Daily Footprint";
+
+    const categories = [
+        { name: "Car", value: result.car },
+        { name: "Motorcycle", value: result.bike },
+        { name: "Bus", value: result.bus },
+        { name: "Electricity", value: result.electricity },
+        { name: "Food", value: result.food },
+        { name: "Lifestyle & Waste", value: result.lifestyle }
+    ];
+
+    const breakdown = document.getElementById("breakdownList");
+
+    breakdown.innerHTML = "";
+
+    categories.forEach(category => {
+
+        const percentage = result.total > 0
+            ? (category.value / result.total) * 100
+            : 0;
+
+        const row = document.createElement("div");
+
+        row.className = "breakdown-row";
+
+        const info = document.createElement("div");
+        info.className = "breakdown-info";
+
+        const name = document.createElement("span");
+        name.textContent = category.name;
+
+        const value = document.createElement("strong");
+        value.textContent = category.value.toFixed(2) + " kg";
+
+        info.append(name, value);
+
+        const progress = document.createElement("div");
+        progress.className = "progress";
+
+        const fill = document.createElement("div");
+        fill.className = "progress-fill";
+
+        fill.style.width = percentage + "%";
+
+        progress.appendChild(fill);
+
+        row.append(info, progress);
+
+        breakdown.appendChild(row);
+    });
+
+    showSuggestions(result);
+}
+
+
+function showSuggestions(result) {
+
+    const suggestions = [];
+
+    if (result.car > 0) {
+        suggestions.push(
+            "Consider carpooling or using public transport."
+        );
+    }
+
+    if (result.electricity > 2) {
+        suggestions.push(
+            "Switch off unused electrical appliances."
+        );
+    }
+
+    if (result.food > 3) {
+        suggestions.push(
+            "Consider including more plant-based meals."
+        );
+    }
+
+    if (result.lifestyle > 1) {
+        suggestions.push(
+            "Reduce waste and practice recycling."
+        );
+    }
+
+    if (result.bus > 0) {
+        suggestions.push(
+            "Continue considering efficient public transport."
+        );
+    }
+
+    if (suggestions.length === 0) {
+        suggestions.push(
+            "Keep following your environmentally conscious habits!"
+        );
+    }
+
+    const list = document.getElementById("suggestionList");
+
+    list.replaceChildren();
+
+    suggestions.forEach(suggestion => {
+
+        const li = document.createElement("li");
+        li.textContent = suggestion;
+
+        list.appendChild(li);
+    });
+}
