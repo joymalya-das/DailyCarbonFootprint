@@ -1,0 +1,167 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>Daily Carbon Footprint Calculator</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+<header>
+    <div class="logo">🌱 EcoTrack</div>
+    <span>Daily Carbon Footprint Calculator</span>
+</header>
+
+<main>
+
+    <section class="hero">
+        <div class="hero-content">
+            <p class="tagline">MAKE EVERY DAY GREENER</p>
+
+            <h1>Measure Your Carbon Footprint</h1>
+
+            <p>
+                Discover how your everyday activities affect
+                the environment and learn how to reduce your
+                carbon emissions.
+            </p>
+        </div>
+    </section>
+
+    <section class="calculator">
+
+        <div class="section-heading">
+            <h2>Your Daily Activities</h2>
+            <p>Enter your daily activity details below.</p>
+        </div>
+
+        <form id="carbonForm">
+
+            <div class="input-grid">
+
+                <div class="input-card">
+                    <div class="card-icon">🚗</div>
+                    <h3>Transportation</h3>
+
+                    <label>Car distance (km)</label>
+                    <input type="number" id="car"
+                           min="0" step="any" value="0" required>
+
+                    <label>Motorcycle distance (km)</label>
+                    <input type="number" id="bike"
+                           min="0" step="any" value="0" required>
+
+                    <label>Bus distance (km)</label>
+                    <input type="number" id="bus"
+                           min="0" step="any" value="0" required>
+                </div>
+
+                <div class="input-card">
+                    <div class="card-icon">⚡</div>
+                    <h3>Electricity</h3>
+
+                    <label>Daily electricity consumption (kWh)</label>
+                    <input type="number" id="electricity"
+                           min="0" step="any" value="0" required>
+
+                    <p class="hint">
+                        Enter your estimated daily electricity use.
+                    </p>
+                </div>
+
+                <div class="input-card">
+                    <div class="card-icon">🥗</div>
+                    <h3>Food Habits</h3>
+
+                    <label>Select your diet</label>
+
+                    <select id="diet">
+                        <option value="vegetarian">
+                            Vegetarian
+                        </option>
+
+                        <option value="mixed">
+                            Mixed Diet
+                        </option>
+
+                        <option value="high meat">
+                            High Meat Consumption
+                        </option>
+                    </select>
+                </div>
+
+                <div class="input-card">
+                    <div class="card-icon">♻️</div>
+                    <h3>Lifestyle & Waste</h3>
+
+                    <label>Daily waste level</label>
+
+                    <select id="waste">
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                    </select>
+                </div>
+
+            </div>
+
+            <button type="submit" id="calculateBtn">
+                Calculate My Footprint →
+            </button>
+
+        </form>
+
+        <p id="errorMessage" class="error"></p>
+
+    </section>
+
+    <section id="results" class="results hidden">
+
+        <div class="section-heading">
+            <h2>Your Carbon Report</h2>
+            <p>Here is your estimated daily environmental impact.</p>
+        </div>
+
+        <div class="total-card">
+            <p>Total Daily Emissions</p>
+            <h1 id="totalEmission">0.00</h1>
+            <span>kg CO₂e / day</span>
+
+            <div id="assessment" class="assessment"></div>
+        </div>
+
+        <div class="breakdown">
+            <h3>Category-wise Breakdown</h3>
+
+            <div id="breakdownList"></div>
+        </div>
+
+        <div class="suggestions">
+            <h3>🌿 Suggestions to Go Greener</h3>
+            <ul id="suggestionList"></ul>
+        </div>
+
+        <button onclick="window.print()" class="print-btn">
+            Print Report
+        </button>
+
+    </section>
+
+</main>
+
+<footer>
+    <p>Daily Carbon Footprint Calculator | Group 22</p>
+    <p>Building a greener and sustainable future 🌍</p>
+</footer>
+
+<script src="script.js"></script>
+
+</body>
+</html>
