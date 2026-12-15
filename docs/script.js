@@ -1,8 +1,8 @@
 const EMISSION_FACTORS = {
-  car: 0.192,         // Car.java: distance * 0.192[cite: 4]
-  bike: 0.05,         // Adjust if your Bike.java uses a different factor
-  bus: 0.089,         // Bus.java: distance * 0.089[cite: 3]
-  electricity: 0.716, // Electricity.java: unitsConsumed * 0.716[cite: 7]
+  car: 0.192,         // Car.java[cite: 4]
+  bike: 0.103,        // Bike.java[cite: 13]
+  bus: 0.089,         // Bus.java[cite: 3]
+  electricity: 0.716, // Electricity.java[cite: 7]
   food: {
     vegetarian: 2.0,  // Food.java[cite: 9]
     mixed: 3.5,       // Food.java[cite: 9]
@@ -29,6 +29,22 @@ function normalizeWaste(value) {
   return "low";
 }
 
+function buildSuggestions(breakdown) {
+  const suggestions = [];
+  if (breakdown.Car > 0) suggestions.push("Consider carpooling or public transport."); // CarbonReport.java[cite: 6]
+  if (breakdown.Electricity > 2) suggestions.push("Switch off unused electrical appliances."); // CarbonReport.java[cite: 6]
+  if (breakdown.Food > 3) suggestions.push("Consider including more plant-based meals."); // CarbonReport.java[cite: 6]
+  if (breakdown["Lifestyle and Waste"] > 1) suggestions.push("Reduce waste and practice recycling."); // CarbonReport.java[cite: 6]
+  if (breakdown.Bus > 0) suggestions.push("Prefer efficient public transportation."); // CarbonReport.java[cite: 6]
+  return suggestions;
+}
+
+function buildAssessment(total) {
+  if (total < 3) return "Low"; // WebServer.java
+  if (total < 7) return "Moderate"; // WebServer.java
+  return "High"; // WebServer.java[cite: 14]
+}
+
 function calculateLocally(inputs) {
   const car = Math.max(0, Number(inputs.car) || 0) * EMISSION_FACTORS.car;
   const bike = Math.max(0, Number(inputs.bike) || 0) * EMISSION_FACTORS.bike;
@@ -51,31 +67,57 @@ function calculateLocally(inputs) {
     "Lifestyle and Waste": lifestyle
   };
 
-  const total = Object.values(breakdown).reduce((sum, val) => sum + val, 0);
+  const total = car + bike + bus + electricity + food + lifestyle;
 
-  const suggestions = [];
-  if (car > 0) suggestions.push("Consider carpooling or public transport."); //[cite: 6]
-  if (electricity > 2) suggestions.push("Switch off unused electrical appliances."); //[cite: 6]
-  if (food > 3) suggestions.push("Consider including more plant-based meals."); //[cite: 6]
-  if (lifestyle > 1) suggestions.push("Reduce waste and practice recycling."); //[cite: 6]
-  if (bus > 0) suggestions.push("Prefer efficient public transportation."); //[cite: 6]
-
-  return { total, breakdown, suggestions };
+  return {
+    total,
+    assessment: buildAssessment(total),
+    breakdown,
+    suggestions: buildSuggestions(breakdown)
+  };
 }
 
-async function tryBackendCalculation(endpoint, payload) {
-  if (!endpoint) return null;
+async function tryJavaBackend(baseUrl, inputs) {
+  const endpoint = `${baseUrl.replace(/\/$/, "")}/calculate`;
   try {
+    const params = new URLSearchParams({
+      car: String(Math.max(0, Number(inputs.car) || 0)),
+      bike: String(Math.max(0, Number(inputs.bike) || 0)),
+      bus: String(Math.max(0, Number(inputs.bus) || 0)),
+      electricity: String(Math.max(0, Number(inputs.electricity) || 0)),
+      diet: normalizeDiet(inputs.diet),
+      waste: normalizeWaste(inputs.waste)
+    });
+
     const res = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+      headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+      body: params.toString()
     });
+
     const contentType = res.headers.get("content-type") || "";
     if (!res.ok || !contentType.includes("application/json")) {
       return null;
     }
-    return await res.json();
+
+    const data = await res.json();
+    if (typeof data.total !== "number") return null;
+
+    const breakdown = {
+      Car: Number(data.car) || 0,
+      Motorcycle: Number(data.bike) || 0,
+      Bus: Number(data.bus) || 0,
+      Electricity: Number(data.electricity) || 0,
+      Food: Number(data.food) || 0,
+      "Lifestyle and Waste": Number(data.lifestyle) || 0
+    };
+
+    return {
+      total: Number(data.total) || 0,
+      assessment: data.assessment || buildAssessment(Number(data.total) || 0),
+      breakdown,
+      suggestions: buildSuggestions(breakdown)
+    };
   } catch {
     return null;
   }
@@ -86,6 +128,12 @@ function renderReport(result) {
     document.querySelector("#totalEmissions, #total-emission, .total-emissions");
   if (totalEl) {
     totalEl.textContent = Number(result.total || 0).toFixed(2);
+  }
+
+  const assessmentEl =
+    document.querySelector("#assessment, #environmental-assessment, .assessment");
+  if (assessmentEl && result.assessment) {
+    assessmentEl.textContent = result.assessment;
   }
 
   const breakdownEl =
@@ -136,6 +184,9 @@ function readFormInputs() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Replace "" with your hosted Java backend URL in Step 2, e.g. "https://your-java-app.onrender.com"
+  const BACKEND_URL = "";
+
   const form = document.querySelector("form");
   const calcBtn =
     document.querySelector("#calculateBtn, #calculate-btn, button[type='submit'], button");
@@ -143,8 +194,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const handleCalculate = async (e) => {
     if (e) e.preventDefault();
     const inputs = readFormInputs();
-    // Optional: set backend URL here later once hosted, e.g. "https://your-java-app.onrender.com/calculate"
-    const backendData = await tryBackendCalculation("", inputs);
+    const backendData = await tryJavaBackend(BACKEND_URL, inputs);
     const report = backendData || calculateLocally(inputs);
     renderReport(report);
   };
